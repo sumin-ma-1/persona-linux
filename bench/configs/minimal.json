@@ -1,0 +1,13 @@
+{
+  "tasks": [
+    {
+      "task_id": "SMOKE_1",
+      "working_dir": ".",
+      "initial_command": "python --version",
+      "verify_command": "python --version",
+      "fallback_commands": [
+        "py --version"
+      ]
+    }
+  ]
+}
