@@ -1,32 +1,21 @@
-"""Minimal benchmark runner for closed-loop experiments."""
+"""Benchmark runner with baseline and proposed execution policies."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import time
-import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List
 
-from logger import JsonlLogger, RunRecord, build_step_record, utc_now_iso
-from sandbox import SandboxExecutor
+from agents import build_agent
+from logger import JsonlLogger
+from policies import TaskSpec, run_baseline1, run_baseline2, run_proposed
 
-
-@dataclass
-class TaskSpec:
-    """Task definition loaded from config."""
-
-    task_id: str
-    working_dir: str
-    initial_command: str
-    verify_command: str
-    fallback_commands: List[str]
+SUPPORTED_MODES = ("baseline1", "baseline2", "proposed")
 
 
 def load_tasks(config_path: Path) -> List[TaskSpec]:
-    """Load tasks from JSON config."""
+    """Load benchmark tasks from JSON config."""
     payload = json.loads(config_path.read_text(encoding="utf-8"))
     tasks: List[TaskSpec] = []
     for item in payload.get("tasks", []):
@@ -42,134 +31,56 @@ def load_tasks(config_path: Path) -> List[TaskSpec]:
     return tasks
 
 
-def digest_stderr(stderr: str, max_chars: int = 240) -> str:
-    """Build a compact error digest for logs."""
-    text = " ".join(stderr.strip().split())
-    return text[:max_chars]
-
-
-def infer_root_cause(stderr: str, exit_code: int) -> str:
-    """A tiny heuristic labeler used as a placeholder."""
-    low = stderr.lower()
-    if exit_code == 0:
-        return "none"
-    if "permission denied" in low:
-        return "permission_error"
-    if "not found" in low or "no such file" in low:
-        return "path_or_missing_dependency"
-    if "undefined reference" in low:
-        return "linker_error"
-    if "syntax error" in low:
-        return "syntax_error"
-    return "unknown_error"
-
-
 def run_task(
     *,
+    mode: str,
     config_name: str,
     task: TaskSpec,
     max_steps: int,
     logger: JsonlLogger,
+    agent_name: str,
 ) -> Dict[str, object]:
-    """Execute one task with a simple closed-loop policy."""
-    run_id = str(uuid.uuid4())
-    started = time.perf_counter()
-    total_tokens = 0
+    """Dispatch one task to the selected policy."""
+    agent = build_agent(agent_name, task.fallback_commands)
 
-    executor = SandboxExecutor(working_dir=Path(task.working_dir))
-    command_plan = [task.initial_command, *task.fallback_commands]
+    if mode == "baseline1":
+        return run_baseline1(agent, task, config_name, logger)
+    if mode == "baseline2":
+        return run_baseline2(agent, task, config_name, logger, max_steps)
+    if mode == "proposed":
+        return run_proposed(agent, task, config_name, logger, max_steps)
 
-    steps_used = 0
-    success = False
-
-    for step, command in enumerate(command_plan[:max_steps], start=1):
-        steps_used = step
-        result = executor.run(command)
-        root = infer_root_cause(result.stderr, result.exit_code)
-
-        logger.write_step(
-            build_step_record(
-                run_id=run_id,
-                config=config_name,
-                task_id=task.task_id,
-                step=step,
-                persona="single",
-                action_type="command",
-                command=command,
-                patch_summary="",
-                exit_code=result.exit_code,
-                stderr_digest=digest_stderr(result.stderr),
-                root_cause_label=root,
-                token_in=0,
-                token_out=0,
-                latency_ms=result.duration_ms,
-            )
-        )
-
-        verify = executor.run(task.verify_command)
-        logger.write_step(
-            build_step_record(
-                run_id=run_id,
-                config=config_name,
-                task_id=task.task_id,
-                step=step,
-                persona="analyst",
-                action_type="analysis",
-                command=task.verify_command,
-                patch_summary="verification",
-                exit_code=verify.exit_code,
-                stderr_digest=digest_stderr(verify.stderr),
-                root_cause_label=infer_root_cause(verify.stderr, verify.exit_code),
-                token_in=0,
-                token_out=0,
-                latency_ms=verify.duration_ms,
-            )
-        )
-
-        total_tokens += 0
-        if verify.exit_code == 0:
-            success = True
-            break
-
-    wallclock_sec = round(time.perf_counter() - started, 3)
-    logger.write_run(
-        RunRecord(
-            run_id=run_id,
-            config=config_name,
-            task_id=task.task_id,
-            success=success,
-            steps_used=steps_used,
-            total_tokens=total_tokens,
-            wallclock_sec=wallclock_sec,
-            timestamp=utc_now_iso(),
-        )
-    )
-    return {
-        "run_id": run_id,
-        "task_id": task.task_id,
-        "success": success,
-        "steps_used": steps_used,
-        "wallclock_sec": wallclock_sec,
-    }
+    raise ValueError(f"Unsupported mode: {mode}")
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run minimal sandbox benchmark.")
+    parser = argparse.ArgumentParser(description="Run sandbox benchmark with policy modes.")
     parser.add_argument(
         "--config",
         default="bench/configs/minimal.json",
         help="Path to task config JSON.",
     )
     parser.add_argument(
-        "--name",
+        "--mode",
+        choices=SUPPORTED_MODES,
         default="baseline2",
-        help="Configuration label for logging (e.g., baseline2, proposed).",
+        help="Execution policy: baseline1, baseline2, or proposed.",
+    )
+    parser.add_argument(
+        "--name",
+        default="",
+        help="Optional label for logs. Defaults to --mode value.",
+    )
+    parser.add_argument(
+        "--agent",
+        default="oracle",
+        help="Agent backend (currently: oracle).",
     )
     parser.add_argument(
         "--max-steps",
         type=int,
         default=15,
-        help="Maximum number of loop steps per task.",
+        help="Maximum loop steps for baseline2 and proposed.",
     )
     parser.add_argument(
         "--output",
@@ -181,20 +92,27 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    config_name = args.name or args.mode
     tasks = load_tasks(Path(args.config))
     logger = JsonlLogger(Path(args.output))
 
     if not tasks:
         raise SystemExit("No tasks found in config file.")
 
-    print(f"Running {len(tasks)} task(s) with config '{args.name}'...")
+    print(
+        f"Running {len(tasks)} task(s) | mode={args.mode} | "
+        f"agent={args.agent} | label={config_name}"
+    )
+
     summary = []
     for task in tasks:
         result = run_task(
-            config_name=args.name,
+            mode=args.mode,
+            config_name=config_name,
             task=task,
             max_steps=args.max_steps,
             logger=logger,
+            agent_name=args.agent,
         )
         summary.append(result)
         print(
@@ -208,4 +126,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

@@ -54,9 +54,7 @@ Step-level logs should be stored in JSONL format and aggregated into summary CSV
 
 ## Research Positioning
 
-Full comparison with prior work, research questions, and success criteria:
-
-**[docs/related-work-differentiation.md](docs/related-work-differentiation.md)**
+Paper drafts (introduction, related work, etc.) are kept locally under `docs/drafts/` and are excluded from version control. See **[docs/README.md](docs/README.md)**.
 
 | Dimension | Typical Prior Work | This Project |
 | --- | --- | --- |
@@ -70,8 +68,23 @@ Full comparison with prior work, research questions, and success criteria:
 Run a minimal smoke benchmark:
 
 ```bash
-python runner/execute.py --config bench/configs/minimal.json --name baseline2 --output results/raw/runs.jsonl
+python runner/execute.py --mode baseline2 --config bench/configs/minimal.json --output results/raw/runs.jsonl
 ```
+
+Run benchmark tasks T1–T3 (requires Linux tools: `bash`, `gcc`, `make`):
+
+```bash
+# Single-agent loop (Baseline 2)
+python runner/execute.py --mode baseline2 --config bench/configs/tasks_v1.json --agent oracle --output results/raw/baseline2.jsonl
+
+# One-shot (Baseline 1)
+python runner/execute.py --mode baseline1 --config bench/configs/tasks_v1.json --agent oracle --output results/raw/baseline1.jsonl
+
+# Multi-persona closed-loop (Proposed)
+python runner/execute.py --mode proposed --config bench/configs/tasks_v1.json --agent oracle --output results/raw/proposed.jsonl
+```
+
+Mode details: **[bench/configs/modes.md](bench/configs/modes.md)**
 
 Expected behavior:
 
@@ -89,9 +102,13 @@ python -c "import pathlib; print(pathlib.Path('results/raw/runs.jsonl').read_tex
 
 This repository now includes a minimal runnable runner:
 
-- `runner/execute.py` for orchestration and loop control
-- `runner/sandbox.py` for command execution abstraction
-- `runner/logger.py` for JSONL telemetry logging
-- `bench/configs/minimal.json` for smoke-task configuration
+- `runner/execute.py` — CLI entrypoint with `baseline1`, `baseline2`, `proposed` modes
+- `runner/policies.py` — execution policies per experiment configuration
+- `runner/prompts.py` — English persona prompt templates
+- `runner/agents.py` — agent backend interface (`oracle` for pipeline testing)
+- `runner/sandbox.py` — command execution abstraction
+- `runner/logger.py` — JSONL telemetry logging
+- `bench/configs/minimal.json` — smoke-task configuration
+- `bench/configs/tasks_v1.json` — T1–T3 benchmark configuration
 
-Next steps are to add real benchmark tasks under `bench/tasks/`, integrate agent prompting, and add aggregate evaluation scripts under `analysis/`.
+Benchmark tasks T1–T3 are available under `bench/tasks/`. Next steps: LLM backend integration, Docker sandbox, and aggregate evaluation scripts under `analysis/`.

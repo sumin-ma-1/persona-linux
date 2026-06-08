@@ -30,3 +30,6 @@ Thumbs.db
 results/raw/*.jsonl
 results/raw/*.log
 results/summary.csv
+
+# Paper drafts (local reference only — not for version control)
+docs/drafts/

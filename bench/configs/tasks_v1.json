@@ -1,0 +1,34 @@
+{
+  "tasks": [
+    {
+      "task_id": "T1",
+      "working_dir": "bench/tasks/T1",
+      "initial_command": "bash verify.sh",
+      "verify_command": "bash verify.sh",
+      "fallback_commands": [
+        "sed -i '1i#include <stdio.h>' main.c",
+        "bash verify.sh"
+      ]
+    },
+    {
+      "task_id": "T2",
+      "working_dir": "bench/tasks/T2",
+      "initial_command": "bash verify.sh",
+      "verify_command": "bash verify.sh",
+      "fallback_commands": [
+        "sed -i 's/gcc main.c -o app/gcc main.c -o app -lm/' Makefile",
+        "bash verify.sh"
+      ]
+    },
+    {
+      "task_id": "T3",
+      "working_dir": "bench/tasks/T3",
+      "initial_command": "bash verify.sh",
+      "verify_command": "bash verify.sh",
+      "fallback_commands": [
+        "sed -i 's/^alll:/all:/' Makefile",
+        "bash verify.sh"
+      ]
+    }
+  ]
+}
