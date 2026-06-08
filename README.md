@@ -52,6 +52,19 @@ The evaluation pipeline is designed to compute:
 
 Step-level logs should be stored in JSONL format and aggregated into summary CSV files.
 
+## Research Positioning
+
+Full comparison with prior work, research questions, and success criteria:
+
+**[docs/related-work-differentiation.md](docs/related-work-differentiation.md)**
+
+| Dimension | Typical Prior Work | This Project |
+| --- | --- | --- |
+| Feedback | One-shot or app-level tests | Linux sandbox telemetry (`stderr`, system logs) |
+| Architecture | Single agent or conversational multi-agent | Explicit Architect / Operator / Analyst personas |
+| Failure scope | Repo bugs, unit tests | Compile, dependency, permission, service errors |
+| Evaluation | Resolve rate / Pass@1 | TSR + steps + token cost + robustness (ablation-driven) |
+
 ## Quick Start
 
 Run a minimal smoke benchmark:
